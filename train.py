@@ -121,6 +121,10 @@ loss_fn = nn.CrossEntropyLoss()
 optimizer = torch.optim.AdamW(model.parameters(),lr=CONFIG["lr"],weight_decay=CONFIG["weight_decay"],
                               betas=(CONFIG["beta1"], CONFIG["beta2"]))
 
+if CONFIG["model"] == "transformer":
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer,lambda step: min(step / CONFIG["warmup_steps"],1))
+elif CONFIG["model"] == "mlp":
+    scheduler = None
 
 # 5. Training loop
 
@@ -149,6 +153,8 @@ for epoch in range(n_epochs):
         loss = loss_fn(logits,y)
         loss.backward()
         optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
         optimizer.zero_grad()
 
 
