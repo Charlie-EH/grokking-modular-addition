@@ -5,7 +5,7 @@ Reference: grokking-main notebook, cell "3. Training".
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
-
+from transformer import Transformer
 from config import PRESETS
 from data import make_data
 from model import MLP
@@ -55,17 +55,15 @@ def parse_config(): # note this cannot handle booleans
 
 
 CONFIG = parse_config()
-
-if CONFIG["model"] == "transformer":
-    sys.exit("Transformer model not implemented yet (Stage 2 step 3)")
+    
 
 
 def evaluate(model, data, loss_fn):
     """Return (loss, accuracy) of the model on a whole dataset, as plain numbers."""
     model.eval()
     with torch.no_grad():
-        x = data[:,:2]
-        y = data[:,2]
+        x = data[:,:-1]
+        y = data[:,-1]
         logits = model(x)
         loss = loss_fn(logits,y)
         accuracy = (logits.argmax(dim=1) == y).float().mean()
@@ -88,7 +86,25 @@ save_config(CONFIG, run_dir)
 
 
 # 3. Data
-train_data, test_data = make_data(CONFIG["p"],CONFIG["train_frac"])
+if CONFIG["model"] == "transformer":
+    train_data, test_data = make_data(CONFIG["p"],CONFIG["train_frac"], eq_token= True)
+    model = Transformer(
+        d_vocab=CONFIG["p"] + 1,          # 0..p-1 plus the "=" token
+        d_model=CONFIG["d_model"],
+        n_ctx=CONFIG["n_ctx"],
+        d_head=CONFIG["d_head"],
+        num_heads=CONFIG["n_heads"],      # config says n_heads, Transformer says num_heads
+        d_mlp=CONFIG["d_mlp"],
+    )
+elif  CONFIG["model"] == "mlp":
+    train_data, test_data = make_data(CONFIG["p"],CONFIG["train_frac"], eq_token= False)
+    model = MLP(
+        p=CONFIG["p"],          
+        d_embed=CONFIG["d_embed"],
+        d_hidden=CONFIG["d_hidden"]
+    )
+
+
 train_data = train_data.to(device)
 test_data = test_data.to(device)
 
@@ -99,7 +115,7 @@ train_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True)
 # above not included because evaluate() uses whole test set at once
 
 # 4. Model
-model = MLP(CONFIG["p"],CONFIG["d_embed"],CONFIG["d_hidden"])
+#model = MLP(CONFIG["p"],CONFIG["d_embed"],CONFIG["d_hidden"])
 model.to(device)
 loss_fn = nn.CrossEntropyLoss()
 optimizer = torch.optim.AdamW(model.parameters(),lr=CONFIG["lr"],weight_decay=CONFIG["weight_decay"],
@@ -127,8 +143,8 @@ for epoch in range(n_epochs):
     # train in batches
     model.train()
     for batch in train_loader:
-        x = batch[:,:2]
-        y = batch[:, 2]
+        x = batch[:,:-1]
+        y = batch[:, -1]
         logits = model(x)
         loss = loss_fn(logits,y)
         loss.backward()
