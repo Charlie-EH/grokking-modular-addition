@@ -14,6 +14,7 @@ class Transformer(nn.Module):
         self.attn = Attention(d_model,num_heads,d_head,n_ctx)
         self.mlp = nn.Sequential(nn.Linear(d_model,d_mlp),nn.ReLU(),nn.Linear(d_mlp,d_model))
         self.unembed = nn.Linear(d_model,d_vocab,bias=False)
+        self.init_weights()
 
     def forward(self,X):                                         # X is some set of tokens of shape (N,3), N is an, arbitrary number of tokens,
                                                                        # 3 is for a,b and = values 
@@ -24,6 +25,18 @@ class Transformer(nn.Module):
         X = X + self.mlp(X)
         X = self.unembed(X)
         return X[:,-1]
+
+    def init_weights(self):
+        """Match Nanda et al.'s init: normal with std 1/sqrt(fan), MLP biases zero."""
+        d_vocab, d_model = self.embed.weight.shape
+        W_in, W_out = self.mlp[0], self.mlp[2]                  # the two Linears in the Sequential
+        nn.init.normal_(self.embed.weight, std=d_model ** -0.5)
+        nn.init.normal_(self.pos_embed.weight, std=d_model ** -0.5)
+        nn.init.normal_(W_in.weight, std=d_model ** -0.5)
+        nn.init.zeros_(W_in.bias)
+        nn.init.normal_(W_out.weight, std=d_model ** -0.5)       # Nanda uses d_model here too, not d_mlp
+        nn.init.zeros_(W_out.bias)
+        nn.init.normal_(self.unembed.weight, std=d_vocab ** -0.5)
 
 class Attention(nn.Module):
     def __init__(self,d_model,num_heads,d_head,n_ctx):
@@ -58,3 +71,6 @@ if __name__ == "__main__":
     tokens = torch.tensor([[3, 7, 113], [0, 112, 113]])
     print(model(tokens).shape)                           # expect torch.Size([2, 114])
     print(sum(p.numel() for p in model.parameters()))    # expect 226816
+    print(model.embed.weight.std().item())       # expect ≈ 0.088  (1/√128)
+    print(model.unembed.weight.std().item())     # expect ≈ 0.094  (1/√114)
+    print(model.mlp[0].bias.abs().max().item())  # expect 0.0
