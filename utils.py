@@ -9,6 +9,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 import csv
+import torch.nn.functional as F
 
 
 def set_seed(seed):
@@ -59,3 +60,15 @@ def load_checkpoint(model,path):
     state = torch.load(path,map_location="cpu")
     model.load_state_dict(state)
     return model
+
+# from Nanda's Code:
+def cross_entropy_high_precision(logits, labels):
+    # Shapes: batch x vocab, batch
+    # Cast logits to float64 because log_softmax has a float32 underflow on overly
+    # confident data and can only return multiples of 1.2e-7 (the smallest float x
+    # such that 1+x is different from 1 in float32). This leads to loss spikes
+    # and dodgy gradients
+    logprobs = F.log_softmax(logits.to(torch.float64), dim=-1)
+    prediction_logprobs = torch.gather(logprobs, index=labels[:, None], dim=-1)
+    loss = -torch.mean(prediction_logprobs)
+    return loss
