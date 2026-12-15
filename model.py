@@ -9,7 +9,7 @@ class MLP(nn.Module): # asks custom module to inherit nn.Modules built in pytorc
         super().__init__() # forces it to run nn.Module's setup first (super calls theparent class of which my MLP is derived)
         self.deep_stack = nn.Sequential(nn.Embedding(p,d_embed),nn.Flatten()
             ,nn.Linear(2*d_embed,d_hidden),nn.ReLU())
-        self.output_layer = nn.Linear(d_hidden,p)
+        self.output_layer = nn.Linear(d_hidden,p)           
         self.init_weights()
         
     def forward(self,X):
